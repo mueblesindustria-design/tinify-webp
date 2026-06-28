@@ -34,8 +34,26 @@ export default function Compressor() {
   const [items, setItems] = useState<FileItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [compressionCount, setCompressionCount] = useState<number | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
+
+  const fetchUsage = useCallback(async (key: string) => {
+    setUsageLoading(true);
+    try {
+      const res = await fetch('/api/usage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key }),
+      });
+      const data = await res.json();
+      if (res.ok && data.compressionCount != null) {
+        setCompressionCount(data.compressionCount);
+      }
+    } finally {
+      setUsageLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem('tinify_api_key');
@@ -43,8 +61,9 @@ export default function Compressor() {
       setApiKey(saved);
       setApiKeyInput(saved);
       setApiKeySaved(true);
+      fetchUsage(saved);
     }
-  }, []);
+  }, [fetchUsage]);
 
   const saveApiKey = () => {
     const trimmed = apiKeyInput.trim();
@@ -52,6 +71,7 @@ export default function Compressor() {
     localStorage.setItem('tinify_api_key', trimmed);
     setApiKey(trimmed);
     setApiKeySaved(true);
+    fetchUsage(trimmed);
   };
 
   const clearApiKey = () => {
@@ -190,11 +210,6 @@ export default function Compressor() {
             <p className="text-xs text-neutral-500 mt-0.5">Compress images to WebP via Tinify</p>
           </div>
         </div>
-        {compressionCount != null && (
-          <span className="text-xs text-neutral-500">
-            {compressionCount}/500 compressions used this month
-          </span>
-        )}
       </header>
 
       <main className="max-w-3xl mx-auto px-6 py-8 space-y-6">
@@ -228,7 +243,32 @@ export default function Compressor() {
             )}
           </div>
           {apiKeySaved && (
-            <p className="mt-2 text-xs text-emerald-500">API key saved in browser storage.</p>
+            <div className="mt-3">
+              {usageLoading ? (
+                <p className="text-xs text-neutral-500">Checking usage...</p>
+              ) : compressionCount != null ? (
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${Math.min((compressionCount / 500) * 100, 100)}%`,
+                        backgroundColor: compressionCount >= 450 ? '#f87171' : compressionCount >= 350 ? '#fb923c' : '#10b981',
+                      }}
+                    />
+                  </div>
+                  <span className="text-xs text-neutral-400 whitespace-nowrap">
+                    <span className={compressionCount >= 450 ? 'text-red-400' : compressionCount >= 350 ? 'text-orange-400' : 'text-emerald-500'}>
+                      {compressionCount}
+                    </span>
+                    {' / 500 used · '}
+                    <span className="text-white">{500 - compressionCount} remaining</span>
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-emerald-500">API key saved in browser storage.</p>
+              )}
+            </div>
           )}
         </section>
 
@@ -270,6 +310,20 @@ export default function Compressor() {
             </div>
           </div>
         </div>
+
+        {/* Free plan notice */}
+        <p className="text-xs text-neutral-500 text-center -mt-2">
+          Free plan: 500 compressions/month &mdash; each image counts as 1. Resets on the 1st of each month.{' '}
+          <a
+            href="https://tinify.com/pricing/api"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-neutral-400 underline underline-offset-2 hover:text-white transition-colors"
+          >
+            Upgrade
+          </a>{' '}
+          if you need more.
+        </p>
 
         {/* Summary bar */}
         {items.length > 0 && (
